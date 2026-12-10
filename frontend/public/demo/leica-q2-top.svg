@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 420" fill="none">
+  <rect width="640" height="420" fill="#F5F7F2" />
+  <rect x="20" y="20" width="600" height="380" rx="18" fill="#FFFFFF" stroke="#E0E6DC" stroke-width="2" />
+
+  <!-- Canvas pouch underneath -->
+  <rect x="132" y="138" width="376" height="214" rx="22" fill="#E9F0EC" stroke="#CBD4C6" stroke-width="2" />
+  <path d="M132 182H508" stroke="#CBD4C6" stroke-width="2" stroke-dasharray="6 6" />
+
+  <!-- Cognac leather wrist strap coiled to the right -->
+  <path d="M442 214C488 214 514 244 504 280C494 312 452 318 424 294" stroke="#9A5B32" stroke-width="13" stroke-linecap="round" />
+  <path d="M442 214C488 214 514 244 504 280C494 312 452 318 424 294" stroke="#B77447" stroke-width="5" stroke-linecap="round" stroke-dasharray="10 8" />
+  <circle cx="440" cy="214" r="7" fill="#5A6961" stroke="#18221D" stroke-width="2" />
+
+  <!-- Camera body (top-down angled view) -->
+  <rect x="184" y="168" width="262" height="106" rx="16" fill="#2D3A33" stroke="#18221D" stroke-width="2" />
+  <!-- Lens protruding downward -->
+  <rect x="274" y="268" width="96" height="46" rx="8" fill="#18221D" />
+  <rect x="282" y="304" width="80" height="12" rx="3" fill="#174C3C" opacity="0.85" />
+
+  <!-- Top plate controls -->
+  <!-- Shutter dial with brass wear -->
+  <circle cx="232" cy="212" r="20" fill="#18221D" stroke="#C59B5F" stroke-width="2.5" />
+  <circle cx="232" cy="212" r="8" fill="#5A6961" />
+  <!-- Shutter speed dial -->
+  <circle cx="282" cy="214" r="15" fill="#18221D" stroke="#5A6961" stroke-width="2" />
+  <!-- Hot shoe -->
+  <rect x="314" y="198" width="40" height="28" rx="4" fill="#18221D" stroke="#5A6961" stroke-width="1.5" />
+  <!-- Red dot visible on front edge -->
+  <circle cx="268" cy="264" r="7" fill="#C83E37" />
+
+  <!-- Demo Illustration Label -->
+  <rect x="36" y="36" width="194" height="28" rx="14" fill="#F5F7F2" stroke="#CBD4C6" stroke-width="1.5" />
+  <circle cx="52" cy="50" r="4" fill="#174C3C" />
+  <text x="64" y="54" fill="#18221D" font-family="Inter, system-ui, sans-serif" font-size="11" font-weight="600">
+    Demo Illustration · Top View
+  </text>
+</svg>

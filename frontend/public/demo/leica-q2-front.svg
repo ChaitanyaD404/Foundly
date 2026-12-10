@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 420" fill="none">
+  <rect width="640" height="420" fill="#F5F7F2" />
+  <rect x="20" y="20" width="600" height="380" rx="18" fill="#FFFFFF" stroke="#E0E6DC" stroke-width="2" />
+
+  <!-- Subtle studio surface shadow -->
+  <ellipse cx="320" cy="318" rx="165" ry="18" fill="#E0E6DC" opacity="0.55" />
+
+  <!-- Cognac leather wrist strap -->
+  <path d="M448 168C496 172 528 212 512 258C498 296 446 306 410 286" stroke="#9A5B32" stroke-width="14" stroke-linecap="round" />
+  <path d="M448 168C496 172 528 212 512 258C498 296 446 306 410 286" stroke="#B77447" stroke-width="6" stroke-linecap="round" stroke-dasharray="10 8" />
+  <circle cx="445" cy="168" r="8" fill="#5A6961" stroke="#18221D" stroke-width="2" />
+
+  <!-- Camera body (front 3/4 view) -->
+  <rect x="172" y="128" width="272" height="172" rx="18" fill="#18221D" />
+  <rect x="172" y="172" width="272" height="106" fill="#232E28" />
+  <!-- Top plate -->
+  <rect x="180" y="114" width="256" height="22" rx="6" fill="#2D3A33" />
+  <!-- Shutter dial with subtle brass wear -->
+  <rect x="212" y="102" width="38" height="14" rx="3" fill="#18221D" stroke="#C59B5F" stroke-width="2" />
+  <rect x="258" y="106" width="24" height="10" rx="2" fill="#5A6961" />
+  <!-- Hot shoe -->
+  <rect x="298" y="108" width="44" height="8" rx="2" fill="#5A6961" />
+
+  <!-- Viewfinder window -->
+  <rect x="196" y="140" width="36" height="22" rx="4" fill="#121915" stroke="#5A6961" stroke-width="1.5" />
+  <rect x="202" y="145" width="24" height="12" rx="2" fill="#174C3C" opacity="0.65" />
+
+  <!-- Red emblem dot -->
+  <circle cx="268" cy="152" r="9" fill="#C83E37" />
+  <circle cx="268" cy="152" r="9" stroke="#FFFFFF" stroke-width="1" opacity="0.3" />
+
+  <!-- Fixed 28mm Summilux lens barrel + 49mm UV filter -->
+  <circle cx="322" cy="218" r="72" fill="#121915" stroke="#5A6961" stroke-width="3" />
+  <circle cx="322" cy="218" r="60" fill="#1E2823" stroke="#3D4B43" stroke-width="2" />
+  <circle cx="322" cy="218" r="46" fill="#0F1512" stroke="#174C3C" stroke-width="2.5" />
+  <circle cx="322" cy="218" r="30" fill="#174C3C" opacity="0.35" />
+  <ellipse cx="308" cy="204" rx="10" ry="6" transform="rotate(-25 308 204)" fill="#D9F99D" opacity="0.45" />
+
+  <!-- Demo Illustration Label -->
+  <rect x="36" y="36" width="164" height="28" rx="14" fill="#F5F7F2" stroke="#CBD4C6" stroke-width="1.5" />
+  <circle cx="52" cy="50" r="4" fill="#174C3C" />
+  <text x="64" y="54" fill="#18221D" font-family="Inter, system-ui, sans-serif" font-size="11" font-weight="600">
+    Demo Illustration · Front
+  </text>
+</svg>

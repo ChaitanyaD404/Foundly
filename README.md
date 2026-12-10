@@ -1,2 +1,59 @@
 # Foundly
-AI-powered Lost &amp; Found platform
+
+Lost. Matched. Reunited.
+
+Foundly is a single-origin Lost & Found web application with member authentication, validated photo uploads, deterministic item matching, and owner-scoped recovery timelines backed by local SQLite.
+
+## Runtime Requirements
+
+- **Node.js `>= 22.5`** (tested on Node `v24.21.0`) for built-in `node:sqlite` (`DatabaseSync`), `node:crypto`, `node:http`, and `node:test`.
+- No external backend npm dependencies required.
+
+## Local Development
+
+Vite mounts the same-origin Node API handler directly via `configureServer` (persisting SQLite + uploads in `backend/data/`, excluded from Git):
+
+```sh
+cd frontend
+npm run dev
+```
+
+Open `http://localhost:5173/`. Email/password registration, sign-in, camera/file photo uploads, matching, and recovery work locally without any secrets.
+
+## Automated Tests
+
+```sh
+node --test backend/tests/auth-and-isolation.test.mjs
+```
+
+## Optional Google OpenID Connect
+
+Google sign-in is disabled by default and only enabled when all three environment variables are set (see `.env.example`):
+- `GOOGLE_CLIENT_ID`
+- `GOOGLE_CLIENT_SECRET`
+- `GOOGLE_REDIRECT_URI` (exact match: `http://localhost:5173/api/auth/google/callback` for local dev, or `https://<your-domain>/api/auth/google/callback` in production)
+
+Existing password accounts are never silently linked by email.
+
+## Production Release
+
+- **Single-origin server**: Build `frontend/` (`npm run build`) and run `SERVE_STATIC=true NODE_ENV=production node backend/server.mjs` (or use the included `Dockerfile`).
+- **Persistent volume**: Mount a persistent volume at `/data` (`DATA_DIR=/data`) for `foundly.db` and `uploads/`.
+- **Health check**: `GET /api/health` verifies SQLite connectivity and returns `{ ok, service, db, googleOidcEnabled }`.
+- **HTTPS**: Terminate TLS at a reverse proxy forwarding `X-Forwarded-Proto: https` and `Host`, set `COOKIE_SECURE=true`, set `ALLOWED_ORIGINS=https://<your-domain>`, and enable HSTS.
+
+
+### Social sign-in on the public site
+
+- Deploy the Dockerfile as a single HTTPS web service with a persistent writable volume mounted at `/data` and health path `/api/health`. Set `ALLOWED_ORIGINS` to the exact HTTPS site origin and keep `COOKIE_SECURE=true`.
+- Google: create an OAuth web client and set `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and `GOOGLE_REDIRECT_URI=https://YOUR-HOST/api/auth/google/callback`.
+- Facebook: configure Facebook Login in Meta for Developers and set `FACEBOOK_APP_ID`, `FACEBOOK_APP_SECRET`, and `FACEBOOK_REDIRECT_URI=https://YOUR-HOST/api/auth/facebook/callback`. Register that exact URI with Meta and make the app available to your intended users. Use `FACEBOOK_GRAPH_VERSION` to match the version configured for your Meta app.
+- Store secrets only in your deployment environment. The API at `/api/auth/providers` reports which providers are enabled. Test both with a new account before sharing the site.
+- Email and password work independently of social sign-in. Password sign-up does not send email verification. Social providers never automatically merge existing accounts by email.
+
+
+### Matching and recovery
+
+Run `npm ci --prefix backend` before running the frontend development server without Docker. Foundly computes image embeddings locally with pretrained MobileNet and also compares perceptual hashes. The server may download model weights from TensorFlow’s model host on first use; uploaded photos stay on the Foundly server. If the model cannot load, the perceptual score still contributes. Photo similarity suggests candidates and does not establish ownership.
+
+The finder sets a private question and answer on a found report. The owner must answer correctly to start recovery. Both participants confirm readiness, then both confirm the exchange to close the case. Match and recovery alerts appear in the signed-in notification drawer. Older found reports without a private question cannot be automatically verified.
