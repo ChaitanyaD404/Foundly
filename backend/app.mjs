@@ -6,7 +6,8 @@ import { initDatabase } from './db.mjs';
 import { createNotificationStore } from './notifications.mjs';
 import { createPush } from './push.mjs';
 import { resolveSafeUploadPath, validateAndStoreImage } from './images.mjs';
-import { computeDeterministicMatch } from './matching.mjs';
+import { createReportMatcher } from './report-matcher.mjs';
+import { confirmRecoveryStep, createRecoveryTimeline } from './recovery.mjs';
 import { describePhoto } from './visual.mjs';
 import {
   buildGoogleAuthUrl,
@@ -38,7 +39,6 @@ import {
 } from './security.mjs';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const MATCH_THRESHOLD = 58;
 const CLAIM_ATTEMPT_WINDOW_MS = 60 * 60 * 1000;
 function normalizeAnswer(answer) {
   return answer.normalize('NFKC').toLowerCase().trim().replace(/\s+/g, ' ');
@@ -109,6 +109,7 @@ export function createApp({
   const db = initDatabase(dbPath);
   const push = createPush(db);
   const { list, markRead, notifyParticipants } = createNotificationStore(db, push);
+  const runMatchingForReport = createReportMatcher(db, notifyParticipants);
   const resolvedUploadDir =
     uploadDir ||
     (dbPath === ':memory:'
@@ -180,12 +181,6 @@ export function createApp({
   const findReportByIdStmt = db.prepare(`
     SELECT * FROM reports WHERE id = ?
   `);
-  const findOppositeReportsStmt = db.prepare(`
-    SELECT * FROM reports
-    WHERE type = ? AND user_id != ? AND status = 'Active Search'
-    ORDER BY created_at DESC
-    LIMIT 100
-  `);
   const insertReportStmt = db.prepare(`
     INSERT INTO reports (
       id, user_id, type, title, category, brand_model, color,
@@ -215,14 +210,6 @@ export function createApp({
     LIMIT 1
   `);
 
-  const upsertMatchStmt = db.prepare(`
-    INSERT INTO matches (
-      id, lost_report_id, found_report_id, lost_user_id, found_user_id,
-      overall_score, category_score, text_score, location_score, time_score,
-      distance_label, time_delta_label, highlights_json, status, created_at, image_score
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Pending Verification', ?, ?)
-    ON CONFLICT(lost_report_id, found_report_id) DO NOTHING
-  `);
   const recordClaimAttempt = db.prepare('UPDATE matches SET claim_attempts = ?, last_claim_attempt = ? WHERE id = ?');
 
   const listMatchesForUserStmt = db.prepare(`
@@ -294,47 +281,6 @@ export function createApp({
     const sessionId = `ses_${crypto.randomUUID()}`;
     insertSessionStmt.run(sessionId, userId, tokenHash, expiresAt, now.toISOString());
     return { rawToken, expiresAt };
-  }
-
-  function runMatchingForReport(newReport) {
-    const oppositeType = newReport.type === 'lost' ? 'found' : 'lost';
-    const candidates = findOppositeReportsStmt.all(oppositeType, newReport.user_id);
-
-    let createdCount = 0;
-    for (const candidate of candidates) {
-      const lostReport = newReport.type === 'lost' ? newReport : candidate;
-      const foundReport = newReport.type === 'found' ? newReport : candidate;
-      const result = computeDeterministicMatch(lostReport, foundReport);
-
-      if (result.eligible && result.overallScore >= MATCH_THRESHOLD) {
-        const matchId = `mat_${crypto.randomUUID()}`;
-        const insertion = upsertMatchStmt.run(
-          matchId,
-          lostReport.id,
-          foundReport.id,
-          lostReport.user_id,
-          foundReport.user_id,
-          result.overallScore,
-          result.categoryScore,
-          result.textScore,
-          result.locationScore,
-          result.timeScore,
-          result.distanceLabel,
-          result.timeDeltaLabel,
-          JSON.stringify(result.highlights),
-          new Date().toISOString(),
-          result.imageScore
-        );
-        if (insertion.changes === 0) continue;
-        notifyParticipants(
-          { lost_user_id: lostReport.user_id, found_user_id: foundReport.user_id },
-          matchId, 'match', 'Possible match found',
-          'Foundly found a candidate for one of your reports.', `/matches?match=${matchId}`
-        );
-        createdCount += 1;
-      }
-    }
-    return createdCount;
   }
 
   function formatMatchForUser(matchRow, currentUserId) {
@@ -1083,52 +1029,9 @@ export function createApp({
 
         let recRow = findRecoveryByMatchStmt.get(matchId);
         if (!recRow) {
-          const foundReport = findReportByIdStmt.get(matchRow.found_report_id);
           const handoffCode = `FND-${crypto.randomInt(1000, 9999)}`;
           const recId = `rec_${crypto.randomUUID()}`;
-          const isLostOwner = matchRow.lost_user_id === auth.user.id;
-          const steps = [
-            {
-              id: 's-1',
-              title: 'Candidate Match Detected',
-              description: `Matched at ${matchRow.overall_score}% confidence (${matchRow.distance_label}, ${matchRow.time_delta_label}).`,
-              actor: 'Foundly Engine',
-              timestamp: matchRow.created_at,
-              status: 'completed',
-            },
-            {
-              id: 's-2',
-              title: 'Ownership Proof Submitted',
-              description: 'The owner answered the finder’s private ownership question correctly.',
-              actor: isLostOwner ? 'Owner' : 'Finder',
-              timestamp: nowIso,
-              status: 'completed',
-            },
-            {
-              id: 's-3',
-              title: 'Pickup & Handoff Scheduling',
-              description: `Coordinate safe handoff at ${foundReport?.location || 'designated meetup point'} using code ${handoffCode}.`,
-              actor: 'Recovery Coordinator',
-              timestamp: 'In progress',
-              status: 'active',
-            },
-            {
-              id: 's-4',
-              title: 'Handoff Ready & Token Check',
-              description: `Confirm handoff readiness and inspect item with token ${handoffCode}.`,
-              actor: 'Custodian / Finder',
-              timestamp: 'Pending',
-              status: 'pending',
-            },
-            {
-              id: 's-5',
-              title: 'Reunited & Case Closed',
-              description: 'Confirm item receipt to mark both reports Reunited.',
-              actor: 'Owner',
-              timestamp: 'Pending',
-              status: 'pending',
-            },
-          ];
+          const steps = createRecoveryTimeline(matchRow, foundProof.location, handoffCode, nowIso);
 
           insertRecoveryStmt.run(
             recId,
@@ -1138,7 +1041,7 @@ export function createApp({
             matchRow.lost_user_id,
             matchRow.found_user_id,
             handoffCode,
-            foundReport?.location || 'Agreed Handoff Location',
+            foundProof.location || 'Agreed Handoff Location',
             null,
             null,
             JSON.stringify(steps),
@@ -1233,36 +1136,20 @@ export function createApp({
           return;
         }
         const current = findRecoveryForUserStmt.get(recId, auth.user.id, auth.user.id);
-        if (!current || confirmation.expectedStage !== current.current_stage) {
+        if (!current || confirmation?.expectedStage !== current.current_stage) {
           sendJson(res, 409, { error: 'The recovery stage has changed. Refresh and confirm the current step.' });
           return;
         }
         const nowIso = new Date().toISOString();
-        const ownerConfirmedAt = current.lost_user_id === auth.user.id
-          ? current.owner_confirmed_at || nowIso : current.owner_confirmed_at;
-        const finderConfirmedAt = current.found_user_id === auth.user.id
-          ? current.finder_confirmed_at || nowIso : current.finder_confirmed_at;
-        const ready = Boolean(ownerConfirmedAt && finderConfirmedAt);
-        const completed = ready && current.current_stage === 'Handoff Ready';
-        const nextStage = completed ? 'Reunited' : ready ? 'Handoff Ready' : current.current_stage;
-        const steps = JSON.parse(current.steps_json || '[]');
-        const updatedSteps = steps.map((step, idx) => {
-          if (!ready || idx < 2) return step;
-          if (completed || idx === 2) return { ...step, status: 'completed', timestamp: nowIso };
-          if (idx === 3) return { ...step, status: 'active', timestamp: 'In progress' };
-          return step;
-        });
+        const { nextStage, ownerConfirmedAt, finderConfirmedAt, steps } = confirmRecoveryStep(current, auth.user.id, nowIso);
+        const stageChanged = nextStage !== current.current_stage;
+        const completed = nextStage === 'Reunited';
 
         updateRecoveryStmt.run(
-          nextStage,
-          ready && !completed ? null : ownerConfirmedAt,
-          ready && !completed ? null : finderConfirmedAt,
-          JSON.stringify(updatedSteps),
-          nowIso,
-          recId
+          nextStage, ownerConfirmedAt, finderConfirmedAt, JSON.stringify(steps), nowIso, recId
         );
 
-        if (ready) notifyParticipants(recRow, `${recId}:${nextStage}`, 'recovery',
+        if (stageChanged) notifyParticipants(recRow, `${recId}:${nextStage}`, 'recovery',
           completed ? 'Item reunited' : 'Handoff ready',
           completed ? 'Both participants confirmed receipt.' : 'Both participants confirmed readiness. Confirm once the item has changed hands.',
           '/recovery');

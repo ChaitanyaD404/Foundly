@@ -21,15 +21,16 @@ Foundly is a single-origin Lost & Found web application with member authenticati
 ## Runtime Requirements
 
 - **Node.js `>= 22.5`** (tested on Node `v24.21.0`) for built-in `node:sqlite` (`DatabaseSync`), `node:crypto`, `node:http`, and `node:test`.
-- No external backend npm dependencies required.
+- Run `npm ci` in both `backend` and `frontend` to install dependencies.
 
 ## Local Development
 
 Vite mounts the same-origin Node API handler directly via `configureServer` (persisting SQLite + uploads in `backend/data/`, excluded from Git):
 
 ```sh
-cd frontend
-npm run dev
+npm ci --prefix backend
+npm ci --prefix frontend
+npm run dev --prefix frontend
 ```
 
 Open `http://localhost:5173/`. Email/password registration, sign-in, camera/file photo uploads, matching, and recovery work locally without any secrets.
@@ -37,7 +38,8 @@ Open `http://localhost:5173/`. Email/password registration, sign-in, camera/file
 ## Automated Tests
 
 ```sh
-node --test backend/tests/auth-and-isolation.test.mjs
+node --test backend/tests/*.test.mjs
+npm test --prefix frontend
 ```
 
 ## Optional Google OpenID Connect
@@ -88,6 +90,8 @@ Set `TRUSTED_PROXY_HOPS` only behind a proxy that replaces or appends the client
 | Member session and workspace state | `frontend/src/context/AuthContext.tsx` |
 | API routes and persistence | `backend/app.mjs`, `backend/db.mjs` |
 | Routing responses and static assets | `backend/http.mjs`, `backend/server.mjs` |
-| Matching and photo scoring | `backend/matching.mjs`, `backend/visual.mjs` |
+| Matching and photo scoring | `backend/report-matcher.mjs`, `backend/matching.mjs`, `backend/visual.mjs` |
+| Recovery transitions | `backend/recovery.mjs` |
+| Assistant decisions | `frontend/src/assistant/recoveryAssistant.ts` |
 | Alerts | `backend/notifications.mjs`, `backend/push.mjs` |
-| Automated checks | `backend/tests/`, `frontend/e2e/`, `.github/workflows/quality.yml` |
+| Automated checks | `backend/tests/`, `frontend/tests/`, `frontend/e2e/`, `.github/workflows/quality.yml` |
