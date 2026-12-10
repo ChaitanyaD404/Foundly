@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { ItemImage } from '../components/ItemImage';
+import { RecoveryAssistant } from '../components/RecoveryAssistant';
 import { ScoreBadge } from '../components/ScoreBadge';
 import { StatusPill } from '../components/StatusPill';
 import { useAuth } from '../context/useAuth';
@@ -150,6 +151,8 @@ export const DashboardPage: React.FC = () => {
           </Link>
         </div>
       </div>
+
+      <RecoveryAssistant />
 
       {/* KPI Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">

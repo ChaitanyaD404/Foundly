@@ -1,5 +1,19 @@
 # Foundly
 
+## Try Foundly Assistant
+
+Open the [public assistant walkthrough](https://foundly-nine-rose.vercel.app/assistant). It starts with an example match, requires no sign-in, and lets you switch between a new report, a candidate match, and a handoff awaiting the other member. Sign in to use the same assistant with real member reports and recovery cases.
+
+To evaluate the decision engine directly with Node.js 24, run these commands from the repository root:
+
+```sh
+npm run agent --prefix frontend -- match "Check my matches"
+npm run agent --prefix frontend -- waiting "What should I do next?"
+```
+
+The assistant interprets workflow intents and recommends an action from the current workspace. In live mode, the recommendations link to the specific report, match, or case. A person still answers the ownership question and confirms the handoff. MobileNet provides the photo similarity signal used by the backend; the assistant itself uses explicit workflow rules.
+
+
 Lost. Matched. Reunited.
 
 Foundly is a single-origin Lost & Found web application with member authentication, validated photo uploads, deterministic item matching, and owner-scoped recovery timelines backed by local SQLite.

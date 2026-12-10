@@ -1,6 +1,17 @@
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 
+test('public assistant adapts to the chosen workspace without sign-in', async ({ page }) => {
+  await page.goto('/assistant');
+  await expect(page.getByText('Review a possible match', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Waiting for handoff', exact: true }).click();
+  await expect(page.getByText('Waiting for the other participant', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'New report', exact: true }).click();
+  await page.getByRole('textbox', { name: 'Ask Foundly Assistant' }).fill('I found a wallet');
+  await page.getByRole('button', { name: 'Ask', exact: true }).click();
+  await expect(page.getByText('Start a found report', { exact: true })).toBeVisible();
+});
+
 test('keyboard navigation and notification focus', async ({ page }) => {
   await page.goto('/');
   const first = page.getByRole('tab', { name: 'Rimowa Classic' });
@@ -52,6 +63,9 @@ test('two accounts receive a candidate and confirm recovery', async ({ browser, 
     };
     await report(owner.page, 'lost');
     await report(finder.page, 'found');
+    await owner.page.goto(baseURL + '/dashboard');
+    await owner.page.getByRole('button', { name: 'Check my matches', exact: true }).click();
+    await expect(owner.page.getByRole('link', { name: 'Open match and ownership question' })).toBeVisible();
     await owner.page.goto(baseURL + '/dashboard?notifications=open');
     const alert = owner.page.getByRole('button', { name: /possible match found/i });
     await alert.click();
@@ -64,6 +78,11 @@ test('two accounts receive a candidate and confirm recovery', async ({ browser, 
     await finder.page.goto(baseURL + '/recovery');
     await owner.page.getByRole('button', { name: 'Confirm ready for handoff' }).click();
     await expect(owner.page.getByRole('button', { name: 'Waiting for the other participant' })).toBeDisabled();
+    await owner.page.goto(baseURL + '/dashboard');
+    const guidance = owner.page.getByRole('region', { name: 'Foundly Assistant' });
+    await expect(guidance.getByText('Waiting for the other participant')).toBeVisible();
+    await guidance.getByRole('link', { name: 'Open recovery case' }).click();
+    await expect(owner.page).toHaveURL(/\/recovery\?case=rec_/);
     await finder.page.getByRole('button', { name: 'Confirm ready for handoff' }).click();
     await finder.page.getByRole('button', { name: 'Confirm item changed hands' }).click();
     await owner.page.reload();

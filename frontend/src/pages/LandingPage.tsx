@@ -153,10 +153,10 @@ export const LandingPage: React.FC = () => {
                 Report Found Item
               </Link>
               <Link
-                to="/matches"
+                to="/assistant"
                 className="inline-flex items-center gap-1.5 px-2 py-2.5 text-sm font-medium text-forest hover:text-forest-hover transition-colors"
               >
-                Open Match Center →
+                Try Foundly Assistant →
               </Link>
             </div>
           </motion.div>

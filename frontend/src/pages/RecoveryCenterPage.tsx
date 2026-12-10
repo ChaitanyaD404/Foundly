@@ -8,14 +8,15 @@ import {
   MapPin,
   ShieldCheck,
 } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { ItemImage } from '../components/ItemImage';
 import { StatusPill } from '../components/StatusPill';
 import { useAuth } from '../context/useAuth';
 
 export const RecoveryCenterPage: React.FC = () => {
   const { user, authLoading, realRecoveries, advanceRealRecovery } = useAuth();
-  const [selectedId, setSelectedId] = useState<string>('');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const selectedId = searchParams.get('case');
   const [advancing, setAdvancing] = useState(false);
 
   if (authLoading) {
@@ -84,7 +85,7 @@ export const RecoveryCenterPage: React.FC = () => {
               <button
                 key={rec.id}
                 type="button"
-                onClick={() => setSelectedId(rec.id)}
+                onClick={() => setSearchParams({ case: rec.id })}
                 className={`rounded-xl px-3.5 py-2 text-xs font-medium border transition-colors ${
                   rec.id === activeCase?.id
                     ? 'bg-forest text-ivory border-forest'
