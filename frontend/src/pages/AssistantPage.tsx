@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { scenarios, type Scenario } from '../assistant/scenarios';
 import { BrandLogo } from '../components/BrandLogo';
+import { GuestButton } from '../components/GuestButton';
 import { AssistantView, RecoveryAssistant } from '../components/RecoveryAssistant';
 import { useAuth } from '../context/useAuth';
 
@@ -24,11 +25,11 @@ export function AssistantPage() {
       </header>
       <div className="mx-auto max-w-3xl px-4 py-10 sm:py-16">
         <h1 className="font-display text-3xl font-semibold tracking-tight">Find your next step</h1>
-        {authLoading ? <p role="status" className="mt-4">Checking sign-in…</p> : user ? (
+        {authLoading ? <p role="status" className="mt-4">Checking workspace…</p> : user ? (
           <div className="mt-6"><RecoveryAssistant /></div>
         ) : (
           <>
-            <p className="mt-3 text-sm text-muted">Try the assistant with sample reports. Sign in to use your own workspace.</p>
+            <p className="mt-3 text-sm text-muted">Try the assistant with sample reports or open a workspace to use your own reports.</p>
             <fieldset className="mb-5 mt-6">
               <legend className="mb-2 text-sm font-semibold">Sample workspace</legend>
               <div className="flex flex-wrap gap-2">
@@ -41,7 +42,7 @@ export function AssistantPage() {
               </div>
             </fieldset>
             <AssistantView workspace={scenarios[scenario]} sample />
-            <Link className="mt-5 inline-block text-sm font-semibold text-forest underline" to="/auth?next=/dashboard">Sign in for live reports</Link>
+            <div className="mt-5"><GuestButton to="/dashboard" /></div>
           </>
         )}
       </div>

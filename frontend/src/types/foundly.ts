@@ -93,7 +93,7 @@ export interface MemberUser {
   email: string;
   name: string;
   role: 'member';
-  authProvider: 'password' | 'google' | 'facebook';
+  authProvider: 'password' | 'google' | 'facebook' | 'guest';
   emailVerified: boolean;
   createdAt: string;
 }

@@ -523,3 +523,36 @@ test('direct requests cannot choose a rate-limit bucket and legacy passwords upg
     await srv.close();
   }
 });
+
+test('guest access issues an isolated session without a password on legacy databases', async (t) => {
+  const srv = await startTestServer({ legacyUsers: true });
+  t.after(() => srv.close());
+  const url = `${srv.baseUrl}/api/auth/guest`;
+  const requestGuest = (headers) => fetch(url, { method: 'POST', headers });
+  const headers = { Origin: srv.baseUrl };
+
+  const crossOrigin = await requestGuest({ Origin: 'https://elsewhere.example' });
+  assert.equal(crossOrigin.status, 403);
+
+  const first = await requestGuest(headers);
+  assert.equal(first.status, 201);
+  assert.match(first.headers.get('set-cookie'), /HttpOnly/i);
+  const firstCookie = extractCookie(first.headers.get('set-cookie'));
+  const { user } = await first.json();
+  assert.equal(user.authProvider, 'guest');
+
+  const repeated = await requestGuest({ ...headers, Cookie: firstCookie });
+  assert.equal(repeated.status, 200);
+  assert.equal((await repeated.json()).user.id, user.id);
+
+  const other = await requestGuest(headers);
+  assert.equal(other.status, 201);
+  assert.notEqual((await other.json()).user.id, user.id);
+
+  const login = await fetch(`${srv.baseUrl}/api/auth/login`, {
+    method: 'POST',
+    headers: { ...headers, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: user.email, password: 'unused-test-password' }),
+  });
+  assert.equal(login.status, 401);
+});

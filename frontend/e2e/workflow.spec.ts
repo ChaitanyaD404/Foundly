@@ -30,19 +30,17 @@ test('keyboard navigation and notification focus', async ({ page }) => {
   expect(results.violations.map(({ id, nodes }) => ({ id, targets: nodes.map(node => node.target) }))).toEqual([]);
 });
 
-test('two accounts receive a candidate and confirm recovery', async ({ browser, baseURL }) => {
-  const createMember = async (member: string) => {
+test('two guests receive a candidate and confirm recovery without signing in', async ({ browser, baseURL }) => {
+  const openGuest = async (entry: string) => {
     const context = await browser.newContext();
     const page = await context.newPage();
-    const email = `${member}-${Date.now()}@example.test`;
-    const password = 'Foundly-test-password-2026';
-    const register = await context.request.post(baseURL + '/api/auth/register', {
-      headers: { Origin: baseURL! }, data: { name: member, email, password },
-    });
-    expect(register.status()).toBe(201);
+    await page.goto(baseURL + entry);
+    await page.getByRole('button', { name: 'Continue as guest' }).click();
+    await expect(page).toHaveURL(/\/dashboard$/);
+    await expect(page.getByRole('region', { name: 'Foundly Assistant' })).toBeVisible();
     return { context, page };
   };
-  const [owner, finder] = await Promise.all([createMember('Owner'), createMember('Finder')]);
+  const [owner, finder] = await Promise.all([openGuest('/assistant'), openGuest('/dashboard')]);
   try {
     const fixture = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAADAAAAAwCAIAAADYYG7QAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAAYUlEQVRYhe3WUQ3AAAxCwVlBAxrwb2kmlnQfl1RAQ+DBk/VX95x/EA+VQuOhSFnP8RNgLIXGQ5GynkMoBlopNB6KlBWHCoxTHVGuNT92P81ioJVC46FIWXGowDjVkU+j8AJaLmFMt4GZTgAAAABJRU5ErkJggg==', 'base64');
     const report = async (page: typeof owner.page, type: 'lost' | 'found') => {
@@ -62,6 +60,8 @@ test('two accounts receive a candidate and confirm recovery', async ({ browser, 
       await expect(page.getByRole('status')).toContainText('report saved:');
     };
     await report(owner.page, 'lost');
+    const finderReports = await finder.context.request.get(baseURL + '/api/reports');
+    expect(await finderReports.json()).toEqual({ reports: [] });
     await report(finder.page, 'found');
     await owner.page.goto(baseURL + '/dashboard');
     await owner.page.getByRole('button', { name: 'Check my matches', exact: true }).click();

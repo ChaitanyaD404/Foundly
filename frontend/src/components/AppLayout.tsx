@@ -105,7 +105,7 @@ function SidebarContent({ user, privateReports, pendingMatchesCount, logout, clo
               <p className="text-xs font-semibold text-ink truncate">
                 {user.name}
               </p>
-              <p className="text-[11px] text-muted truncate">{user.email}</p>
+              <p className="text-[11px] text-muted truncate">{user.authProvider === 'guest' ? 'Guest workspace' : user.email}</p>
             </div>
             <button
               type="button"
@@ -215,7 +215,7 @@ export const AppLayout: React.FC = () => {
               </h1>
               {!user && (
                 <span className="hidden sm:inline-flex">
-                  <DemoBadge label="Sign in for live data" />
+                  <DemoBadge label="Open a workspace for live data" />
                 </span>
               )}
             </div>

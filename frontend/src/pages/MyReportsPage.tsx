@@ -86,7 +86,7 @@ export const MyReportsPage: React.FC = () => {
             </h2>
             <span className="inline-flex items-center gap-1.5 rounded-full border border-forest/25 bg-forest-soft px-2.5 py-0.5 text-[11px] font-medium text-forest">
               <FolderLock className="h-3 w-3" />
-              Private · {user.email}
+              Private · {user.authProvider === 'guest' ? 'Guest workspace' : user.email}
             </span>
           </div>
           <p className="mt-1 text-sm text-muted">

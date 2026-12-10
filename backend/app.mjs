@@ -62,7 +62,7 @@ function mapUserRow(row) {
     email: row.email,
     name: row.name,
     role: row.role,
-    authProvider: row.auth_provider || 'password',
+    authProvider: row.id.startsWith('gst_') ? 'guest' : (row.auth_provider || 'password'),
     emailVerified: Boolean(row.email_verified),
     createdAt: row.created_at,
   };
@@ -361,7 +361,7 @@ export function createApp({
       const clientIp = getClientIp(req, trustedProxyHops);
       if (oauthRoute || (method !== 'GET' && method !== 'HEAD')) {
         const isAuthRoute =
-          Boolean(oauthRoute) || pathname === '/api/auth/login' || pathname === '/api/auth/register';
+          Boolean(oauthRoute) || ['/api/auth/login', '/api/auth/register', '/api/auth/guest'].includes(pathname);
         const limitResult = isAuthRoute
           ? checkAuthLimit(`${clientIp}:${pathname}`)
           : checkMutationLimit(`${clientIp}:mutation`);
@@ -554,6 +554,34 @@ export function createApp({
             'Set-Cookie': clearStateCookie,
           });
         }
+        return;
+      }
+
+      if (pathname === '/api/auth/guest' && method === 'POST') {
+        const existing = authenticateRequest(req);
+        if (existing) {
+          sendJson(res, 200, { user: existing.user });
+          return;
+        }
+
+        const id = `gst_${crypto.randomUUID()}`;
+        const email = `${id}@guest.foundly.invalid`;
+        const createdAt = new Date().toISOString();
+        const name = 'Guest';
+        let rawToken;
+        db.exec('BEGIN');
+        try {
+          insertPasswordUserStmt.run(id, email, name, '', '', createdAt);
+          ({ rawToken } = createSessionForUser(id));
+          db.exec('COMMIT');
+        } catch (error) {
+          db.exec('ROLLBACK');
+          throw error;
+        }
+        const cookie = buildSessionCookie(rawToken, Math.floor(SESSION_TTL_MS / 1000), isHttpsRequest(req, cookieSecure));
+        sendJson(res, 201, {
+          user: mapUserRow({ id, email, name, role: 'member', email_verified: 0, created_at: createdAt }),
+        }, { 'Set-Cookie': cookie });
         return;
       }
 

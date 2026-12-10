@@ -44,6 +44,7 @@ export interface AuthContextValue {
   markAllNotificationsRead: () => void;
   register: (name: string, email: string, password: string) => Promise<void>;
   login: (email: string, password: string) => Promise<void>;
+  startGuest: () => Promise<void>;
   logout: () => Promise<void>;
   refreshWorkspace: () => Promise<void>;
   createPrivateReport: (
@@ -236,6 +237,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
     await refreshWorkspace();
   };
 
+  const startGuest = async () => {
+    const response = await fetch('/api/auth/guest', { method: 'POST', credentials: 'include' });
+    const { user } = await parseApiResponse<{ user: MemberUser }>(response);
+    setUser(user);
+    await refreshWorkspace();
+  };
+
   const logout = async () => {
     await fetch('/api/auth/logout', {
       method: 'POST',
@@ -339,6 +347,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
         markAllNotificationsRead: () => markRead({ all: true }),
         register,
         login,
+        startGuest,
         logout,
         refreshWorkspace,
         createPrivateReport,

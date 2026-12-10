@@ -1,3 +1,4 @@
+import { GuestButton } from '../components/GuestButton';
 import { handleTabKeys } from '../components/keyboardTabs';
 import React, { useEffect, useRef, useState } from 'react';
 import {
@@ -270,13 +271,13 @@ export const ReportPage: React.FC = () => {
           <Lock className="h-5 w-5" />
         </div>
         <h2 className="font-display text-xl font-semibold text-ink">
-          Sign in to submit a real report
+          Open a workspace to submit your report
         </h2>
         <p className="text-sm text-muted leading-relaxed">
-          Create a member account or sign in to upload item photos, persist
-          lost or found reports, and receive real match candidates.
+          Continue as a guest to upload photos, save a report, and receive match alerts. Your guest workspace stays in this browser.
         </p>
         <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
+          <GuestButton />
           <Link
             to={`/auth?mode=login&next=${encodeURIComponent(`/report?type=${reportType}`)}`}
             className="rounded-xl bg-forest px-5 py-2.5 text-xs font-medium text-ivory hover:bg-forest-hover transition-colors"
@@ -303,7 +304,7 @@ export const ReportPage: React.FC = () => {
               Submit Item Report
             </h2>
             <span className="inline-flex items-center gap-1.5 rounded-full border border-forest/25 bg-forest-soft px-2.5 py-0.5 text-[11px] font-medium text-forest">
-              {user.email}
+              {user.authProvider === 'guest' ? 'Guest workspace' : user.email}
             </span>
           </div>
           <p className="mt-1 text-sm text-muted">

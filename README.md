@@ -2,7 +2,7 @@
 
 ## Try Foundly Assistant
 
-Open the [public assistant walkthrough](https://foundly-nine-rose.vercel.app/assistant). It starts with an example match, requires no sign-in, and lets you switch between a new report, a candidate match, and a handoff awaiting the other member. Sign in to use the same assistant with real member reports and recovery cases.
+Open the [public assistant walkthrough](https://foundly-nine-rose.vercel.app/assistant). It starts with an example match, requires no sign-in, and lets you switch between a new report, a candidate match, and a handoff awaiting the other member. Choose **Continue as guest** to try the live workflow with your own reports. Guest workspaces stay in the browser for the session and require no email, password, or social account.
 
 To evaluate the decision engine directly with Node.js 24, run these commands from the repository root:
 
@@ -33,7 +33,7 @@ npm ci --prefix frontend
 npm run dev --prefix frontend
 ```
 
-Open `http://localhost:5173/`. Email/password registration, sign-in, camera/file photo uploads, matching, and recovery work locally without any secrets.
+Open `http://localhost:5173/`. Guest access, email/password registration, sign-in, camera/file photo uploads, matching, and recovery work locally without any secrets.
 
 ## Automated Tests
 

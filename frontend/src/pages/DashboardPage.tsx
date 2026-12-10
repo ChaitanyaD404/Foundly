@@ -1,3 +1,4 @@
+import { GuestButton } from '../components/GuestButton';
 import React, { useState } from 'react';
 import {
   ArrowRight,
@@ -43,7 +44,7 @@ export const DashboardPage: React.FC = () => {
           <Lock className="h-5 w-5" />
         </div>
         <h2 className="font-display text-xl font-semibold text-ink">
-          Sign in to open your Recovery Workspace
+          Open your recovery workspace
         </h2>
         <p className="text-sm text-muted leading-relaxed">
           Your dashboard displays only your real reports, matches, and recovery
@@ -51,6 +52,7 @@ export const DashboardPage: React.FC = () => {
           preview on the home page.
         </p>
         <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
+          <GuestButton />
           <Link
             to="/auth?mode=login&next=/dashboard"
             className="rounded-xl bg-forest px-5 py-2.5 text-xs font-medium text-ivory hover:bg-forest-hover transition-colors"
