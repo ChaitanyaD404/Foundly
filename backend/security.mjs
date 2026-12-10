@@ -2,27 +2,36 @@ import crypto from 'node:crypto';
 
 export const SESSION_COOKIE_NAME = 'foundly_session';
 export const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
-const SCRYPT_PARAMS = { N: 16384, r: 8, p: 1, maxmem: 64 * 1024 * 1024 };
+const LEGACY_SCRYPT_PARAMS = { N: 16384, r: 8, p: 1, maxmem: 64 * 1024 * 1024 };
 
-export function hashPassword(password, salt = crypto.randomBytes(16).toString('hex')) {
+const SCRYPT_PARAMS = { N: 32768, r: 8, p: 3, maxmem: 64 * 1024 * 1024 };
+const HASH_PREFIX = 's2:';
+
+function derive(password, salt, params) {
   return new Promise((resolve, reject) => {
-    crypto.scrypt(password, salt, 64, SCRYPT_PARAMS, (err, derivedKey) => {
+    crypto.scrypt(password, salt, 64, params, (err, derivedKey) => {
       if (err) {
         reject(err);
         return;
       }
-      resolve({
-        salt,
-        hash: derivedKey.toString('hex'),
-      });
+      resolve(derivedKey.toString('hex'));
     });
   });
 }
 
+export async function hashPassword(password, salt = crypto.randomBytes(16).toString('hex')) {
+  return { salt, hash: HASH_PREFIX + await derive(password, salt, SCRYPT_PARAMS) };
+}
+
+export function needsPasswordUpgrade(hash) {
+  return !hash.startsWith(HASH_PREFIX);
+}
+
 export async function verifyPassword(password, salt, expectedHashHex) {
-  const { hash } = await hashPassword(password, salt);
-  const actualBuf = Buffer.from(hash, 'hex');
-  const expectedBuf = Buffer.from(expectedHashHex, 'hex');
+  const legacy = needsPasswordUpgrade(expectedHashHex);
+  const expected = legacy ? expectedHashHex : expectedHashHex.slice(HASH_PREFIX.length);
+  const actualBuf = Buffer.from(await derive(password, salt, legacy ? LEGACY_SCRYPT_PARAMS : SCRYPT_PARAMS), 'hex');
+  const expectedBuf = Buffer.from(expected, 'hex');
   if (actualBuf.length !== expectedBuf.length) {
     return false;
   }
@@ -84,7 +93,7 @@ export function isSameOriginMutation(req, allowedOrigins = []) {
     return true;
   }
 
-  const host = req.headers['x-forwarded-host'] || req.headers.host;
+  const host = req.headers.host;
   const originHeader = req.headers.origin;
   const refererHeader = req.headers.referer;
 
@@ -93,10 +102,8 @@ export function isSameOriginMutation(req, allowedOrigins = []) {
   const checkOrigin = (candidateUrl) => {
     try {
       const parsed = new URL(candidateUrl);
-      if (allowedOrigins.includes(parsed.origin)) {
-        return true;
-      }
-      return parsed.host === String(host).split(',')[0].trim();
+      if (allowedOrigins.length > 0) return allowedOrigins.includes(parsed.origin);
+      return ['http:', 'https:'].includes(parsed.protocol) && parsed.host === host;
     } catch {
       return false;
     }
@@ -115,10 +122,17 @@ export function isSameOriginMutation(req, allowedOrigins = []) {
 
 export function createRateLimiter({ windowMs, maxRequests }) {
   const buckets = new Map();
-
+  let nextCleanup = 0;
   return function checkLimit(key) {
     const now = Date.now();
+    if (now >= nextCleanup) {
+      for (const [bucket, entry] of buckets) {
+        if (now >= entry.resetAt) buckets.delete(bucket);
+      }
+      nextCleanup = now + Math.min(windowMs, 60_000);
+    }
     const entry = buckets.get(key);
+    if (!entry && buckets.size >= 10_000) return { allowed: false, retryAfterSeconds: 60 };
     if (!entry || now >= entry.resetAt) {
       buckets.set(key, { count: 1, resetAt: now + windowMs });
       return { allowed: true, retryAfterSeconds: 0 };

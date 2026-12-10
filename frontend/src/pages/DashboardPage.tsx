@@ -14,7 +14,7 @@ import { Link } from 'react-router-dom';
 import { ItemImage } from '../components/ItemImage';
 import { ScoreBadge } from '../components/ScoreBadge';
 import { StatusPill } from '../components/StatusPill';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../context/useAuth';
 import type { ItemStatus } from '../types/foundly';
 
 export const DashboardPage: React.FC = () => {

@@ -1,7 +1,6 @@
+import { AuthContext } from './useAuth';
 import React, {
-  createContext,
   useCallback,
-  useContext,
   useEffect,
   useState,
 } from 'react';
@@ -30,7 +29,7 @@ export interface CreatePrivateReportInput {
   claimAnswer?: string;
 }
 
-interface AuthContextValue {
+export interface AuthContextValue {
   user: MemberUser | null;
   authLoading: boolean;
   googleOidcEnabled: boolean;
@@ -59,7 +58,6 @@ interface AuthContextValue {
   advanceRealRecovery: (recoveryId: string, expectedStage: RealRecoveryCase['currentStage']) => Promise<RealRecoveryCase>;
 }
 
-const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
 async function parseApiResponse<T>(res: Response): Promise<T> {
   const data = await res.json().catch(() => ({}));
@@ -176,6 +174,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
   useEffect(() => {
     if (!user) return;
     const controller = new AbortController();
+    let newestNotification: string | undefined;
     async function poll() {
       if (document.visibilityState !== 'visible') return;
       try {
@@ -183,7 +182,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
         const data = await parseApiResponse<{ notifications: AppNotification[] }>(response);
         if (!controller.signal.aborted) {
           setNotifications(data.notifications);
-          void refreshWorkspace(true);
+          const newest = data.notifications[0]?.id;
+          if (newest !== newestNotification) {
+            newestNotification = newest;
+            void refreshWorkspace(true);
+          }
         }
       } catch {
         // A later poll retries transient failures.
@@ -191,11 +194,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
     }
     void poll();
     const timer = window.setInterval(() => void poll(), 8000);
-    window.addEventListener('focus', poll);
+    const onFocus = () => { void poll(); void refreshWorkspace(true); };
+    window.addEventListener('focus', onFocus);
     return () => {
       controller.abort();
       window.clearInterval(timer);
-      window.removeEventListener('focus', poll);
+      window.removeEventListener('focus', onFocus);
     };
   }, [user, refreshWorkspace]);
 
@@ -239,6 +243,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
     }).catch(() => {});
     setUser(null);
     setNotifications([]);
+    sessionStorage.removeItem('foundly-push-device');
     setPrivateReports([]);
     setRealMatches([]);
     setRealRecoveries([]);
@@ -346,12 +351,4 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
       {children}
     </AuthContext.Provider>
   );
-};
-
-export const useAuth = () => {
-  const ctx = useContext(AuthContext);
-  if (!ctx) {
-    throw new Error('useAuth must be used within an AuthProvider');
-  }
-  return ctx;
 };

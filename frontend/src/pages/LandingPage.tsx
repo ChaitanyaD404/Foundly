@@ -1,3 +1,4 @@
+import { handleTabKeys } from '../components/keyboardTabs';
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
 import {
@@ -15,8 +16,8 @@ import { BrandLogo } from '../components/BrandLogo';
 import { ItemImage } from '../components/ItemImage';
 import { DemoBadge } from '../components/StatusPill';
 import { ScoreBadge as MatchScorePill } from '../components/ScoreBadge';
-import { useAuth } from '../context/AuthContext';
-import { useFoundly } from '../context/FoundlyContext';
+import { useAuth } from '../context/useAuth';
+import { useFoundly } from '../context/useFoundly';
 
 const FEATURES = [
   {
@@ -179,7 +180,7 @@ export const LandingPage: React.FC = () => {
 
                 <div
                   className="flex flex-wrap items-center gap-1.5"
-                  role="tablist"
+                  role="tablist" onKeyDown={handleTabKeys}
                   aria-label="Sample match scenarios"
                 >
                   {previewMatches.map((m, idx) => {
@@ -190,7 +191,7 @@ export const LandingPage: React.FC = () => {
                         key={m.id}
                         type="button"
                         role="tab"
-                        aria-selected={isSelected}
+                        aria-selected={isSelected} tabIndex={isSelected ? 0 : -1}
                         onClick={() => setSelectedMatchIdx(idx)}
                         className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${isSelected
                           ? 'bg-forest text-ivory'

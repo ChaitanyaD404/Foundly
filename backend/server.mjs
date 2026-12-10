@@ -34,6 +34,7 @@ export function createFoundlyHandler(options = {}) {
     dbPath,
     uploadDir,
     cookieSecure,
+    trustedProxyHops: Math.max(0, Number.parseInt(process.env.TRUSTED_PROXY_HOPS || '0', 10) || 0),
     allowedOrigins,
     staticDir,
     googleOidc: options.googleOidc,

@@ -163,3 +163,6 @@ vite.config.ts.timestamp-*
 *.sqlite
 *.sqlite3
 backend/data/
+
+playwright-report/
+test-results/

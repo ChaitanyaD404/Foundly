@@ -57,3 +57,10 @@ Existing password accounts are never silently linked by email.
 Run `npm ci --prefix backend` before running the frontend development server without Docker. Foundly computes image embeddings locally with pretrained MobileNet and also compares perceptual hashes. The server may download model weights from TensorFlow’s model host on first use; uploaded photos stay on the Foundly server. If the model cannot load, the perceptual score still contributes. Photo similarity suggests candidates and does not establish ownership.
 
 The finder sets a private question and answer on a found report. The owner must answer correctly to start recovery. Both participants confirm readiness, then both confirm the exchange to close the case. Match and recovery alerts appear in the signed-in notification drawer. Older found reports without a private question cannot be automatically verified.
+
+
+### Firebase browser alerts
+
+Set the public Firebase Web app configuration and public Web Push VAPID key on the frontend build. Enable Firebase Cloud Messaging and give the backend credentials permission to send messages. Keep the service-account private key in the backend host's secret settings, never in frontend variables. The notification drawer offers browser alerts only when both sides are configured. Push alerts use generic text, and in-app alerts continue to work without Firebase.
+
+Set `TRUSTED_PROXY_HOPS` only behind a proxy that replaces or appends the client address, and set `ALLOWED_ORIGINS` to the exact public HTTPS origin. CI runs lint, the production build, backend tests, and Chromium workflow and accessibility checks. To exercise them locally after building, install Chromium with Playwright and run `npm run test:e2e --prefix frontend`.

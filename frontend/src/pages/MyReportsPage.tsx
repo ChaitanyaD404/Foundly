@@ -10,7 +10,7 @@ import {
 import { Link } from 'react-router-dom';
 import { StatusPill } from '../components/StatusPill';
 import { ItemImage } from '../components/ItemImage';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../context/useAuth';
 
 export const MyReportsPage: React.FC = () => {
   const {

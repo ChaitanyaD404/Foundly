@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   Bell,
@@ -10,7 +10,8 @@ import {
   X,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
-import { useAuth } from '../context/AuthContext';
+import { PushAlertControl } from './PushAlertControl';
+import { useAuth } from '../context/useAuth';
 import type { NotificationCategory } from '../types/foundly';
 
 interface NotificationPanelProps {
@@ -37,15 +38,35 @@ export const NotificationPanel: React.FC<NotificationPanelProps> = ({
   } = useAuth();
   const [filter, setFilter] = useState<'all' | 'unread'>('all');
   const navigate = useNavigate();
+  const dialogRef = useRef<HTMLElement>(null);
+  const closeRef = useRef(onClose);
+  useEffect(() => { closeRef.current = onClose; }, [onClose]);
 
   useEffect(() => {
     if (!open) return;
-    const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+    const previous = document.activeElement as HTMLElement | null;
+    const dialog = dialogRef.current;
+    dialog?.querySelector<HTMLElement>('button')?.focus();
+    const handleKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        closeRef.current();
+      }
+      if (event.key !== 'Tab' || !dialog) return;
+      const buttons = Array.from(dialog.querySelectorAll<HTMLElement>('button:not(:disabled), a[href]'));
+      const first = buttons[0];
+      const last = buttons.at(-1);
+      if ((event.shiftKey && document.activeElement === first) || (!event.shiftKey && document.activeElement === last) || !dialog.contains(document.activeElement)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first)?.focus();
+      }
     };
     window.addEventListener('keydown', handleKey);
-    return () => window.removeEventListener('keydown', handleKey);
-  }, [open, onClose]);
+    return () => {
+      window.removeEventListener('keydown', handleKey);
+      if (previous?.isConnected) previous.focus();
+    };
+  }, [open]);
 
   const visible =
     filter === 'unread'
@@ -78,6 +99,7 @@ export const NotificationPanel: React.FC<NotificationPanelProps> = ({
             animate={{ x: 0 }}
             exit={{ x: '100%' }}
             transition={{ type: 'spring', stiffness: 360, damping: 36 }}
+            ref={dialogRef}
             role="dialog"
             aria-label="Notifications"
             aria-modal="true"
@@ -105,6 +127,7 @@ export const NotificationPanel: React.FC<NotificationPanelProps> = ({
               </button>
             </div>
 
+            <PushAlertControl />
             <div className="flex items-center justify-between px-5 py-2.5 border-b border-border bg-ivory/60">
               <div className="inline-flex rounded-lg border border-border bg-surface p-0.5">
                 <button

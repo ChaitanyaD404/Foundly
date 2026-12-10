@@ -1,3 +1,4 @@
+import { handleTabKeys } from '../components/keyboardTabs';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
@@ -10,7 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../context/useAuth';
 import type { ItemType, PrivateReport } from '../types/foundly';
 
 const CATEGORIES = [
@@ -50,12 +51,9 @@ function readFileAsDataUrl(file: File): Promise<string> {
 
 export const ReportPage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
-  const initialType: ItemType =
-    searchParams.get('type') === 'found' ? 'found' : 'lost';
-
   const { user, authLoading, createPrivateReport } = useAuth();
 
-  const [reportType, setReportType] = useState<ItemType>(initialType);
+  const reportType: ItemType = searchParams.get('type') === 'found' ? 'found' : 'lost';
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState(CATEGORIES[0]);
   const [brandModel, setBrandModel] = useState('');
@@ -107,15 +105,7 @@ export const ReportPage: React.FC = () => {
     };
   }, []);
 
-  useEffect(() => {
-    const paramType = searchParams.get('type');
-    if (paramType === 'found' || paramType === 'lost') {
-      setReportType(paramType);
-    }
-  }, [searchParams]);
-
   const handleTypeSwitch = (next: ItemType) => {
-    setReportType(next);
     setSearchParams({ type: next });
     setSubmittedReport(null);
   };
@@ -324,14 +314,14 @@ export const ReportPage: React.FC = () => {
 
         {/* Segmented Switch */}
         <div
-          role="tablist"
+          role="tablist" onKeyDown={handleTabKeys}
           aria-label="Report type"
           className="inline-flex rounded-xl border border-border bg-surface p-1 self-start"
         >
           <button
             type="button"
             role="tab"
-            aria-selected={reportType === 'lost'}
+            aria-selected={reportType === 'lost'} tabIndex={reportType === 'lost' ? 0 : -1}
             onClick={() => handleTypeSwitch('lost')}
             className={`px-4 py-2 text-xs font-semibold rounded-lg transition-colors ${
               reportType === 'lost'
@@ -344,7 +334,7 @@ export const ReportPage: React.FC = () => {
           <button
             type="button"
             role="tab"
-            aria-selected={reportType === 'found'}
+            aria-selected={reportType === 'found'} tabIndex={reportType === 'found' ? 0 : -1}
             onClick={() => handleTypeSwitch('found')}
             className={`px-4 py-2 text-xs font-semibold rounded-lg transition-colors ${
               reportType === 'found'

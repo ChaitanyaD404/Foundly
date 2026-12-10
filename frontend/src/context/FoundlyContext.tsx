@@ -1,4 +1,5 @@
-import React, { createContext, useContext, useState } from 'react';
+import { FoundlyContext } from './useFoundly';
+import React, { useState } from 'react';
 import {
   DEMO_ITEMS,
   DEMO_MATCHES,
@@ -12,7 +13,7 @@ import type {
   RecoveryCase,
 } from '../types/foundly';
 
-interface FoundlyContextValue {
+export interface FoundlyContextValue {
   items: ItemReport[];
   matches: MatchCandidate[];
   recoveries: RecoveryCase[];
@@ -28,7 +29,6 @@ interface FoundlyContextValue {
   markAllNotificationsRead: () => void;
 }
 
-const FoundlyContext = createContext<FoundlyContextValue | undefined>(undefined);
 
 export const FoundlyProvider: React.FC<{ children: React.ReactNode }> = ({
   children,
@@ -251,12 +251,4 @@ export const FoundlyProvider: React.FC<{ children: React.ReactNode }> = ({
       {children}
     </FoundlyContext.Provider>
   );
-};
-
-export const useFoundly = () => {
-  const ctx = useContext(FoundlyContext);
-  if (!ctx) {
-    throw new Error('useFoundly must be used within a FoundlyProvider');
-  }
-  return ctx;
 };

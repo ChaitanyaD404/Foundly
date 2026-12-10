@@ -11,7 +11,7 @@ import {
 import { Link } from 'react-router-dom';
 import { ItemImage } from '../components/ItemImage';
 import { StatusPill } from '../components/StatusPill';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../context/useAuth';
 
 export const RecoveryCenterPage: React.FC = () => {
   const { user, authLoading, realRecoveries, advanceRealRecovery } = useAuth();

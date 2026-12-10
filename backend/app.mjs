@@ -2,7 +2,9 @@ import crypto from 'node:crypto';
 import { describePhoto } from './visual.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
+import { isIP } from 'node:net';
 import { initDatabase } from './db.mjs';
+import { createPush } from './push.mjs';
 import { resolveSafeUploadPath, validateAndStoreImage } from './images.mjs';
 import { computeDeterministicMatch } from './matching.mjs';
 import {
@@ -23,6 +25,7 @@ import {
   createRateLimiter,
   generateSessionToken,
   hashPassword,
+  needsPasswordUpgrade,
   hashSessionToken,
   isHttpsRequest,
   isSameOriginMutation,
@@ -36,10 +39,23 @@ import {
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MATCH_THRESHOLD = 58;
 const CLAIM_ATTEMPT_WINDOW_MS = 60 * 60 * 1000;
-function hashClaim(answer, salt) {
-  const normalized = answer.normalize('NFKC').toLowerCase().trim().replace(/\s+/g, ' ');
-  return crypto.createHash('sha256').update(salt + ':' + normalized).digest('hex');
+function normalizeAnswer(answer) {
+  return answer.normalize('NFKC').toLowerCase().trim().replace(/\s+/g, ' ');
 }
+
+async function verifyClaim(answer, salt, hash) {
+  const normalized = normalizeAnswer(answer);
+  if (hash.startsWith('s2:')) return verifyPassword(normalized, salt, hash);
+  const legacy = crypto.createHash('sha256').update(salt + ':' + normalized).digest('hex');
+  return crypto.timingSafeEqual(Buffer.from(legacy), Buffer.from(hash));
+}
+
+const PAGE_HEADERS = {
+  'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://images.unsplash.com; connect-src 'self' https://*.googleapis.com https://fcmregistrations.googleapis.com; worker-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'",
+  'Referrer-Policy': 'strict-origin-when-cross-origin',
+  'Permissions-Policy': 'camera=(self), microphone=(), geolocation=()',
+  'X-Content-Type-Options': 'nosniff',
+};
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -72,10 +88,11 @@ function sendRedirect(res, location, extraHeaders = {}) {
   res.end();
 }
 
-function getClientIp(req) {
+function getClientIp(req, trustedProxyHops) {
   const forwarded = req.headers['x-forwarded-for'];
-  if (typeof forwarded === 'string' && forwarded.trim().length > 0) {
-    return forwarded.split(',')[0].trim();
+  if (trustedProxyHops > 0 && typeof forwarded === 'string') {
+    const client = forwarded.split(',').at(-trustedProxyHops)?.trim();
+    if (client && isIP(client)) return client;
   }
   return req.socket?.remoteAddress || '127.0.0.1';
 }
@@ -126,6 +143,7 @@ export function createApp({
   dbPath,
   uploadDir,
   cookieSecure = false,
+  trustedProxyHops = 0,
   allowedOrigins = [],
   staticDir = null,
   googleOidc = undefined,
@@ -135,6 +153,7 @@ export function createApp({
   mutationRateLimit = { windowMs: 60 * 1000, maxRequests: 60 },
 } = {}) {
   const db = initDatabase(dbPath);
+  const push = createPush(db);
   const resolvedUploadDir =
     uploadDir ||
     (dbPath === ':memory:'
@@ -157,6 +176,7 @@ export function createApp({
       password_hash, password_salt, created_at
     ) VALUES (?, ?, ?, 'member', 'google', ?, ?, '', '', ?)
   `);
+  const upgradePassword = db.prepare('UPDATE users SET password_hash = ?, password_salt = ? WHERE id = ? AND password_hash = ?');
   const findUserByEmailStmt = db.prepare(`
     SELECT id, email, name, role, auth_provider, google_sub, email_verified,
            password_hash, password_salt, created_at
@@ -260,7 +280,8 @@ export function createApp({
   function notifyParticipants(record, key, category, title, message, actionPath) {
     const now = new Date().toISOString();
     for (const user of [record.lost_user_id, record.found_user_id]) {
-      insertNotification.run(`${key}:${user}`, user, category, title, message, actionPath, now);
+      const notification = insertNotification.run(`${key}:${user}`, user, category, title, message, actionPath, now);
+      if (notification.changes && push.configured) setImmediate(() => void push.send(user));
     }
   }
 
@@ -433,6 +454,7 @@ export function createApp({
   }
 
   async function handler(req, res) {
+    if (cookieSecure) res.setHeader('Strict-Transport-Security', 'max-age=31536000');
     const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
     const pathname = url.pathname;
     const method = (req.method || 'GET').toUpperCase();
@@ -450,7 +472,7 @@ export function createApp({
         return;
       }
 
-      const clientIp = getClientIp(req);
+      const clientIp = getClientIp(req, trustedProxyHops);
       if (oauthRoute || (method !== 'GET' && method !== 'HEAD')) {
         const isAuthRoute =
           Boolean(oauthRoute) || pathname === '/api/auth/login' || pathname === '/api/auth/register';
@@ -748,6 +770,10 @@ export function createApp({
           return;
         }
 
+        if (needsPasswordUpgrade(user.password_hash)) {
+          const upgraded = await hashPassword(password);
+          upgradePassword.run(upgraded.hash, upgraded.salt, user.id, user.password_hash);
+        }
         const { rawToken } = createSessionForUser(user.id);
         const secure = isHttpsRequest(req, cookieSecure);
         const cookie = buildSessionCookie(
@@ -815,7 +841,7 @@ export function createApp({
 
         res.writeHead(200, {
           'Content-Type': authorized.image_mime,
-          'Cache-Control': 'private, max-age=300',
+          'Cache-Control': 'private, no-store',
           'X-Content-Type-Options': 'nosniff',
         });
         fs.createReadStream(filePath).pipe(res);
@@ -833,6 +859,36 @@ export function createApp({
         sendJson(res, 200, {
           reports: rows.map((r) => mapReportRow(r, true)),
         });
+        return;
+      }
+
+      if (pathname === '/api/notifications/push' && (method === 'GET' || method === 'POST')) {
+        const auth = authenticateRequest(req);
+        if (!auth) {
+          sendJson(res, 401, { error: 'Authentication required.' });
+          return;
+        }
+        if (method === 'GET') {
+          sendJson(res, 200, { enabled: push.configured, webConfig: push.configured ? push.webConfig : null });
+          return;
+        }
+        try {
+          const body = await readJsonBody(req, 4096);
+          const token = typeof body?.token === 'string' ? body.token : '';
+          if (!/^[A-Za-z0-9:_-]{20,2048}$/.test(token)) {
+            sendJson(res, 400, { error: 'Invalid device registration.' });
+            return;
+          }
+          if (body.remove === true) push.unregister(token, auth.sessionId);
+          else if (push.configured) push.register(token, auth.sessionId);
+          else {
+            sendJson(res, 503, { error: 'Browser alerts are unavailable.' });
+            return;
+          }
+          sendJson(res, 200, { ok: true });
+        } catch (error) {
+          sendJson(res, error.statusCode || 400, { error: 'Device registration failed.' });
+        }
         return;
       }
 
@@ -912,7 +968,7 @@ export function createApp({
           sendJson(res, 400, { error: 'Add an ownership question and a private answer for the found item.' });
           return;
         }
-        const salt = claimAnswer ? crypto.randomBytes(16).toString('hex') : null;
+        const claim = claimAnswer ? await hashPassword(normalizeAnswer(claimAnswer)) : null;
         let imageFeatures = null;
         let storedImage = null;
         if (body.imageDataUrl) {
@@ -953,8 +1009,8 @@ export function createApp({
             createdAt,
             imageFeatures ? JSON.stringify(imageFeatures) : null,
             claimQuestion || null,
-            salt ? hashClaim(claimAnswer, salt) : null,
-            salt
+            claim?.hash ?? null,
+            claim?.salt ?? null
           );
 
           insertedRow = findReportByIdStmt.get(reportId);
@@ -1078,12 +1134,16 @@ export function createApp({
           sendJson(res, 429, { error: 'Too many guesses. Try again later.' });
           return;
         }
-        if (!crypto.timingSafeEqual(Buffer.from(hashClaim(answer, foundProof.claim_salt)), Buffer.from(foundProof.claim_hash))) {
-          recordClaimAttempt.run(attempts + 1, nowIso, matchId);
+        recordClaimAttempt.run(attempts + 1, nowIso, matchId);
+        if (!(await verifyClaim(answer, foundProof.claim_salt, foundProof.claim_hash))) {
           sendJson(res, 422, { error: 'That answer did not match the finder’s private answer.' });
           return;
         }
-        verifyMatchStmt.run('Ownership answer confirmed', auth.user.id, nowIso, matchId);
+        const verified = verifyMatchStmt.run('Ownership answer confirmed', auth.user.id, nowIso, matchId);
+        if (verified.changes === 0) {
+          sendJson(res, 409, { error: 'The match is no longer awaiting verification.' });
+          return;
+        }
         updateReportStatusStmt.run('In Recovery', matchRow.lost_report_id);
         updateReportStatusStmt.run('In Recovery', matchRow.found_report_id);
 
@@ -1297,14 +1357,15 @@ export function createApp({
       const requestedPath = pathname === '/' ? '/index.html' : pathname;
       const resolved = path.resolve(staticDir, `.${requestedPath}`);
       if (
-        resolved.startsWith(path.resolve(staticDir)) &&
+        resolved.startsWith(path.resolve(staticDir) + path.sep) &&
         fs.existsSync(resolved) &&
         fs.statSync(resolved).isFile()
       ) {
         const ext = path.extname(resolved).toLowerCase();
         res.writeHead(200, {
+          ...PAGE_HEADERS,
           'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
-          'X-Content-Type-Options': 'nosniff',
+          'Cache-Control': requestedPath.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache',
         });
         fs.createReadStream(resolved).pipe(res);
         return;
@@ -1313,8 +1374,9 @@ export function createApp({
       const fallbackIndex = path.join(staticDir, 'index.html');
       if (fs.existsSync(fallbackIndex)) {
         res.writeHead(200, {
+          ...PAGE_HEADERS,
           'Content-Type': 'text/html; charset=utf-8',
-          'X-Content-Type-Options': 'nosniff',
+          'Cache-Control': 'no-cache',
         });
         fs.createReadStream(fallbackIndex).pipe(res);
         return;

@@ -499,3 +499,27 @@ test('facebook: browser-bound state, member creation, repeat sign-in, and no imp
     await srv.close();
   }
 });
+
+
+test('direct requests cannot choose a rate-limit bucket and legacy passwords upgrade on login', async () => {
+  const srv = await startTestServer({ authRateLimit: { windowMs: 60000, maxRequests: 2 } });
+  try {
+    const password = 'legacy-test-password';
+    const salt = 'legacy-salt';
+    const oldHash = crypto.scryptSync(password, salt, 64, { N: 16384, r: 8, p: 1 }).toString('hex');
+    srv.db.prepare('INSERT INTO users (id,email,name,password_hash,password_salt,created_at) VALUES (?,?,?,?,?,?)')
+      .run('legacy-user', 'legacy@example.test', 'Legacy member', oldHash, salt, new Date().toISOString());
+    const login = ip => fetch(srv.baseUrl + '/api/auth/login', {
+      method: 'POST',
+      headers: { Origin: srv.baseUrl, 'Content-Type': 'application/json', 'X-Forwarded-For': ip },
+      body: JSON.stringify({ email: 'legacy@example.test', password }),
+    });
+    assert.equal((await login('192.0.2.1')).status, 200);
+    const upgraded = srv.db.prepare('SELECT password_hash FROM users WHERE id = ?').get('legacy-user');
+    assert.match(upgraded.password_hash, /^s2:/);
+    assert.equal((await login('192.0.2.2')).status, 200);
+    assert.equal((await login('192.0.2.3')).status, 429);
+  } finally {
+    await srv.close();
+  }
+});

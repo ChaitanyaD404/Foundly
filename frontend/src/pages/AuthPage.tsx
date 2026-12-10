@@ -1,14 +1,17 @@
+import { handleTabKeys } from '../components/keyboardTabs';
 import React, { useEffect, useState } from 'react';
 import { AlertCircle, ArrowRight, Lock, Mail, User } from 'lucide-react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { BrandLogo } from '../components/BrandLogo';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../context/useAuth';
 
 export const AuthPage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const initialMode =
     searchParams.get('mode') === 'register' ? 'register' : 'login';
-  const nextPath = searchParams.get('next') || '/my-reports';
+  const requestedPath = searchParams.get('next') || '';
+  const nextPath = /^\/(?:dashboard|report|my-reports|matches|recovery)(?:[?#][^\\]*)?$/.test(requestedPath)
+    ? requestedPath : '/my-reports';
 
   const { user, googleOidcEnabled, facebookOauthEnabled, login, register } = useAuth();
   const navigate = useNavigate();
@@ -27,7 +30,7 @@ export const AuthPage: React.FC = () => {
   };
 
   const urlErrorCode = searchParams.get('error');
-  const [mode, setMode] = useState<'login' | 'register'>(initialMode);
+  const mode = initialMode;
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -37,20 +40,12 @@ export const AuthPage: React.FC = () => {
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
-    const paramMode = searchParams.get('mode');
-    if (paramMode === 'register' || paramMode === 'login') {
-      setMode(paramMode);
-    }
-  }, [searchParams]);
-
-  useEffect(() => {
     if (user) {
       navigate(nextPath, { replace: true });
     }
   }, [user, navigate, nextPath]);
 
   const switchMode = (nextMode: 'login' | 'register') => {
-    setMode(nextMode);
     setError(null);
     const params: Record<string, string> = { mode: nextMode };
     if (searchParams.get('next')) {
@@ -107,14 +102,14 @@ export const AuthPage: React.FC = () => {
           </div>
 
           <div
-            role="tablist"
+            role="tablist" onKeyDown={handleTabKeys}
             aria-label="Authentication mode"
             className="grid grid-cols-2 rounded-xl border border-border bg-ivory p-1 mb-6"
           >
             <button
               type="button"
               role="tab"
-              aria-selected={mode === 'login'}
+              aria-selected={mode === 'login'} tabIndex={mode === 'login' ? 0 : -1}
               onClick={() => switchMode('login')}
               className={`rounded-lg py-2 text-xs font-semibold transition-colors ${
                 mode === 'login'
@@ -127,7 +122,7 @@ export const AuthPage: React.FC = () => {
             <button
               type="button"
               role="tab"
-              aria-selected={mode === 'register'}
+              aria-selected={mode === 'register'} tabIndex={mode === 'register' ? 0 : -1}
               onClick={() => switchMode('register')}
               className={`rounded-lg py-2 text-xs font-semibold transition-colors ${
                 mode === 'register'

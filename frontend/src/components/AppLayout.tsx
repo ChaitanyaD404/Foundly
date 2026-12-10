@@ -12,7 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../context/useAuth';
 import { BrandLogo } from './BrandLogo';
 import { NotificationPanel } from './NotificationPanel';
 import { DemoBadge } from './StatusPill';
@@ -33,18 +33,14 @@ const ROUTE_TITLES: Record<string, string> = {
   '/recovery': 'Recovery Center',
 };
 
-export const AppLayout: React.FC = () => {
-  const { user, privateReports, realMatches, logout, unreadCount } = useAuth();
-  const [notifOpen, setNotifOpen] = useState(false);
-  const [mobileNavOpen, setMobileNavOpen] = useState(false);
-  const location = useLocation();
-
-  const pendingMatchesCount = user
-    ? realMatches.filter((m) => m.status === 'Pending Verification').length
-    : 0;
-  const pageTitle = ROUTE_TITLES[location.pathname] ?? 'Foundly Workspace';
-
-  const SidebarContent = () => (
+function SidebarContent({ user, privateReports, pendingMatchesCount, logout, close }: {
+  user: ReturnType<typeof useAuth>['user'];
+  privateReports: ReturnType<typeof useAuth>['privateReports'];
+  pendingMatchesCount: number;
+  logout: ReturnType<typeof useAuth>['logout'];
+  close: () => void;
+}) {
+  return (
     <div className="flex h-full flex-col justify-between bg-surface border-r border-border">
       <div>
         <div className="px-5 py-5 border-b border-border">
@@ -56,7 +52,7 @@ export const AppLayout: React.FC = () => {
             <NavLink
               key={to}
               to={to}
-              onClick={() => setMobileNavOpen(false)}
+              onClick={close}
               className={({ isActive }) =>
                 `flex items-center justify-between rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
                   isActive
@@ -115,7 +111,7 @@ export const AppLayout: React.FC = () => {
               type="button"
               onClick={() => {
                 void logout();
-                setMobileNavOpen(false);
+                close();
               }}
               className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg border border-border-strong bg-surface px-3 py-1.5 text-xs font-medium text-ink hover:bg-ivory transition-colors"
             >
@@ -132,7 +128,7 @@ export const AppLayout: React.FC = () => {
             <div className="flex items-center gap-2">
               <Link
                 to="/auth?mode=login"
-                onClick={() => setMobileNavOpen(false)}
+                onClick={close}
                 className="flex-1 inline-flex items-center justify-center gap-1 rounded-lg bg-forest px-2.5 py-1.5 text-xs font-medium text-ivory hover:bg-forest-hover transition-colors"
               >
                 <LogIn className="h-3 w-3 text-lime" />
@@ -140,7 +136,7 @@ export const AppLayout: React.FC = () => {
               </Link>
               <Link
                 to="/auth?mode=register"
-                onClick={() => setMobileNavOpen(false)}
+                onClick={close}
                 className="flex-1 text-center rounded-lg border border-border-strong bg-surface px-2.5 py-1.5 text-xs font-medium text-ink hover:bg-ivory transition-colors"
               >
                 Join
@@ -157,12 +153,26 @@ export const AppLayout: React.FC = () => {
       </div>
     </div>
   );
+}
+
+export const AppLayout: React.FC = () => {
+  const { user, privateReports, realMatches, logout, unreadCount } = useAuth();
+  const [notifOpen, setNotifOpen] = useState(() => new URLSearchParams(window.location.search).get('notifications') === 'open');
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const location = useLocation();
+
+  const pendingMatchesCount = user
+    ? realMatches.filter((m) => m.status === 'Pending Verification').length
+    : 0;
+  const pageTitle = ROUTE_TITLES[location.pathname] ?? 'Foundly Workspace';
+
+
 
   return (
     <div className="min-h-screen bg-ivory text-ink flex">
       {/* Desktop Sidebar */}
       <aside className="hidden lg:block w-64 shrink-0 sticky top-0 h-screen">
-        <SidebarContent />
+        <SidebarContent user={user} privateReports={privateReports} pendingMatchesCount={pendingMatchesCount} logout={logout} close={() => setMobileNavOpen(false)} />
       </aside>
 
       {/* Mobile Sidebar Drawer */}
@@ -182,7 +192,7 @@ export const AppLayout: React.FC = () => {
             >
               <X className="h-4 w-4" />
             </button>
-            <SidebarContent />
+            <SidebarContent user={user} privateReports={privateReports} pendingMatchesCount={pendingMatchesCount} logout={logout} close={() => setMobileNavOpen(false)} />
           </aside>
         </div>
       )}
