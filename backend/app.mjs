@@ -1,12 +1,13 @@
 import crypto from 'node:crypto';
-import { describePhoto } from './visual.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
-import { isIP } from 'node:net';
+import { getClientIp, sendJson, sendRedirect, serveStaticPage } from './http.mjs';
 import { initDatabase } from './db.mjs';
+import { createNotificationStore } from './notifications.mjs';
 import { createPush } from './push.mjs';
 import { resolveSafeUploadPath, validateAndStoreImage } from './images.mjs';
 import { computeDeterministicMatch } from './matching.mjs';
+import { describePhoto } from './visual.mjs';
 import {
   buildGoogleAuthUrl,
   buildOAuthStateCookie,
@@ -48,53 +49,6 @@ async function verifyClaim(answer, salt, hash) {
   if (hash.startsWith('s2:')) return verifyPassword(normalized, salt, hash);
   const legacy = crypto.createHash('sha256').update(salt + ':' + normalized).digest('hex');
   return crypto.timingSafeEqual(Buffer.from(legacy), Buffer.from(hash));
-}
-
-const PAGE_HEADERS = {
-  'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://images.unsplash.com; connect-src 'self' https://*.googleapis.com https://fcmregistrations.googleapis.com; worker-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'",
-  'Referrer-Policy': 'strict-origin-when-cross-origin',
-  'Permissions-Policy': 'camera=(self), microphone=(), geolocation=()',
-  'X-Content-Type-Options': 'nosniff',
-};
-
-const MIME_TYPES = {
-  '.html': 'text/html; charset=utf-8',
-  '.js': 'application/javascript; charset=utf-8',
-  '.css': 'text/css; charset=utf-8',
-  '.svg': 'image/svg+xml',
-  '.json': 'application/json; charset=utf-8',
-  '.png': 'image/png',
-  '.jpg': 'image/jpeg',
-  '.webp': 'image/webp',
-};
-
-function sendJson(res, statusCode, payload, extraHeaders = {}) {
-  const body = JSON.stringify(payload);
-  res.writeHead(statusCode, {
-    'Content-Type': 'application/json; charset=utf-8',
-    'Cache-Control': 'no-store',
-    'X-Content-Type-Options': 'nosniff',
-    ...extraHeaders,
-  });
-  res.end(body);
-}
-
-function sendRedirect(res, location, extraHeaders = {}) {
-  res.writeHead(302, {
-    Location: location,
-    'Cache-Control': 'no-store',
-    ...extraHeaders,
-  });
-  res.end();
-}
-
-function getClientIp(req, trustedProxyHops) {
-  const forwarded = req.headers['x-forwarded-for'];
-  if (trustedProxyHops > 0 && typeof forwarded === 'string') {
-    const client = forwarded.split(',').at(-trustedProxyHops)?.trim();
-    if (client && isIP(client)) return client;
-  }
-  return req.socket?.remoteAddress || '127.0.0.1';
 }
 
 function sanitizeString(value, maxLen) {
@@ -154,6 +108,7 @@ export function createApp({
 } = {}) {
   const db = initDatabase(dbPath);
   const push = createPush(db);
+  const { list, markRead, notifyParticipants } = createNotificationStore(db, push);
   const resolvedUploadDir =
     uploadDir ||
     (dbPath === ':memory:'
@@ -268,22 +223,7 @@ export function createApp({
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Pending Verification', ?, ?)
     ON CONFLICT(lost_report_id, found_report_id) DO NOTHING
   `);
-  const insertNotification = db.prepare(`
-    INSERT OR IGNORE INTO notifications (id, user_id, category, title, message, action_path, created_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?)
-  `);
-  const listNotifications = db.prepare('SELECT * FROM notifications WHERE user_id = ? ORDER BY created_at DESC LIMIT 100');
-  const readNotification = db.prepare('UPDATE notifications SET read_at = ? WHERE user_id = ? AND id = ? AND read_at IS NULL');
-  const readAllNotifications = db.prepare('UPDATE notifications SET read_at = ? WHERE user_id = ? AND read_at IS NULL');
   const recordClaimAttempt = db.prepare('UPDATE matches SET claim_attempts = ?, last_claim_attempt = ? WHERE id = ?');
-
-  function notifyParticipants(record, key, category, title, message, actionPath) {
-    const now = new Date().toISOString();
-    for (const user of [record.lost_user_id, record.found_user_id]) {
-      const notification = insertNotification.run(`${key}:${user}`, user, category, title, message, actionPath, now);
-      if (notification.changes && push.configured) setImmediate(() => void push.send(user));
-    }
-  }
 
   const listMatchesForUserStmt = db.prepare(`
     SELECT * FROM matches
@@ -906,15 +846,9 @@ export function createApp({
             sendJson(res, error.statusCode || 400, { error: error.message });
             return;
           }
-          const now = new Date().toISOString();
-          if (body.all === true) readAllNotifications.run(now, auth.user.id);
-          else readNotification.run(now, auth.user.id, sanitizeString(body.id, 180));
+          markRead(auth.user.id, body.all === true ? null : sanitizeString(body.id, 180));
         }
-        const notifications = listNotifications.all(auth.user.id).map((row) => ({
-          id: row.id, category: row.category, title: row.title, message: row.message,
-          actionPath: row.action_path, timestamp: row.created_at, read: Boolean(row.read_at), isDemo: false,
-        }));
-        sendJson(res, 200, { notifications });
+        sendJson(res, 200, { notifications: list(auth.user.id) });
         return;
       }
 
@@ -1352,36 +1286,7 @@ export function createApp({
       return;
     }
 
-    // Single-origin static SPA serving for production
-    if (staticDir && fs.existsSync(staticDir)) {
-      const requestedPath = pathname === '/' ? '/index.html' : pathname;
-      const resolved = path.resolve(staticDir, `.${requestedPath}`);
-      if (
-        resolved.startsWith(path.resolve(staticDir) + path.sep) &&
-        fs.existsSync(resolved) &&
-        fs.statSync(resolved).isFile()
-      ) {
-        const ext = path.extname(resolved).toLowerCase();
-        res.writeHead(200, {
-          ...PAGE_HEADERS,
-          'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
-          'Cache-Control': requestedPath.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache',
-        });
-        fs.createReadStream(resolved).pipe(res);
-        return;
-      }
-
-      const fallbackIndex = path.join(staticDir, 'index.html');
-      if (fs.existsSync(fallbackIndex)) {
-        res.writeHead(200, {
-          ...PAGE_HEADERS,
-          'Content-Type': 'text/html; charset=utf-8',
-          'Cache-Control': 'no-cache',
-        });
-        fs.createReadStream(fallbackIndex).pipe(res);
-        return;
-      }
-    }
+    if (serveStaticPage(res, staticDir, pathname)) return;
 
     sendJson(res, 404, { error: 'Not found.' });
   }

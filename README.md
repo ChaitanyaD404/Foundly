@@ -64,3 +64,16 @@ The finder sets a private question and answer on a found report. The owner must 
 Set the public Firebase Web app configuration and public Web Push VAPID key on the frontend build. Enable Firebase Cloud Messaging and give the backend credentials permission to send messages. Keep the service-account private key in the backend host's secret settings, never in frontend variables. The notification drawer offers browser alerts only when both sides are configured. Push alerts use generic text, and in-app alerts continue to work without Firebase.
 
 Set `TRUSTED_PROXY_HOPS` only behind a proxy that replaces or appends the client address, and set `ALLOWED_ORIGINS` to the exact public HTTPS origin. CI runs lint, the production build, backend tests, and Chromium workflow and accessibility checks. To exercise them locally after building, install Chromium with Playwright and run `npm run test:e2e --prefix frontend`.
+
+
+### Code layout
+
+| Area | Entry points |
+| --- | --- |
+| Frontend routes and screens | `frontend/src/App.tsx`, `frontend/src/pages/` |
+| Member session and workspace state | `frontend/src/context/AuthContext.tsx` |
+| API routes and persistence | `backend/app.mjs`, `backend/db.mjs` |
+| Routing responses and static assets | `backend/http.mjs`, `backend/server.mjs` |
+| Matching and photo scoring | `backend/matching.mjs`, `backend/visual.mjs` |
+| Alerts | `backend/notifications.mjs`, `backend/push.mjs` |
+| Automated checks | `backend/tests/`, `frontend/e2e/`, `.github/workflows/quality.yml` |
